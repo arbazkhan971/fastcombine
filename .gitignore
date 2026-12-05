@@ -1,0 +1,6 @@
+/target
+*.webm
+*.mp4
+.DS_Store
+.env
+Cargo.lock
