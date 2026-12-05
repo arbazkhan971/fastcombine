@@ -128,8 +128,16 @@ fn assert_ffmpeg_decodes_cleanly(media: &Path) {
         .output()
         .expect("run ffmpeg decode verify");
     let stderr = String::from_utf8_lossy(&out.stderr);
+    // FFmpeg 8.0.1 (Ubuntu 26.04) emits a spurious `Error parsing Opus packet header.`
+    // during `avformat_find_stream_info` even on unmodified FFmpeg-generated WebM/Opus files
+    // while decoding every packet with 0 errors.
+    let unexpected_stderr: Vec<&str> = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.contains("Error parsing Opus packet header."))
+        .collect();
     assert!(
-        out.status.success() && stderr.trim().is_empty(),
+        out.status.success() && unexpected_stderr.is_empty(),
         "ffmpeg decode error for {}: status={:?} stderr={stderr}",
         media.display(),
         out.status
