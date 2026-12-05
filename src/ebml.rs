@@ -62,6 +62,7 @@ const ID_BLOCK_GROUP: u32 = 0xA0;
 const ID_BLOCK: u32 = 0xA1;
 const ID_SIMPLE_BLOCK: u32 = 0xA3;
 const ID_REFERENCE_BLOCK: u32 = 0xFB;
+const ID_DISCARD_PADDING: u32 = 0x75A2;
 
 const ID_CUES: u32 = 0x1C53_BB6B;
 const ID_CUE_POINT: u32 = 0xBB;
@@ -505,6 +506,9 @@ impl<W: Write + Seek> WebmStitchWriter<W> {
                         }
 
                         let payload = &raw[hdr_bytes..];
+                        if payload.is_empty() {
+                            continue;
+                        }
                         let rewritten_len = 1 + 2 + 1 + payload.len();
                         encode_id(&mut buf, ID_SIMPLE_BLOCK);
                         encode_vint_size(&mut buf, rewritten_len as u64);
@@ -688,12 +692,18 @@ where
             }
 
             let frame_bytes = &payload[hdr_bytes..];
+            if frame_bytes.is_empty() {
+                return Ok(None);
+            }
             encode_id(&mut out, ID_BLOCK);
             encode_vint_size(&mut out, (1 + 2 + 1 + frame_bytes.len()) as u64);
             out.push(0x80 | dst_trk);
             out.extend_from_slice(&(new_rel_ms as i16).to_be_bytes());
             out.push(flags);
             out.extend_from_slice(frame_bytes);
+        } else if id == ID_DISCARD_PADDING {
+            // End-of-chunk encoder trim hints must not sit mid-stream across
+            // stitched clusters, where strict decoders treat them as EOF flushes.
         } else {
             encode_id(&mut out, id);
             encode_vint_size(&mut out, payload.len() as u64);
